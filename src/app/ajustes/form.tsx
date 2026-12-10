@@ -69,6 +69,30 @@ export function FormAjustes({ prefs }: { prefs: Preferencias }) {
 
       <div className="space-y-2">
         <Label>Avisos en este celular</Label>
+        <Button
+          variant="outline"
+          className="w-full"
+          onClick={async () => {
+            try {
+              if (!("serviceWorker" in navigator)) throw new Error("este navegador no admite avisos");
+              if (Notification.permission !== "granted") {
+                toast.error(`El permiso de notificaciones está en "${Notification.permission}". Tocá Activar de nuevo.`);
+                return;
+              }
+              const reg = await navigator.serviceWorker.ready;
+              await reg.showNotification("📱 Prueba local", {
+                body: "Este aviso lo genera el celu solo, sin internet.",
+                icon: "/icons/icon-192.png",
+                tag: `local-${Date.now()}`,
+              });
+              toast.success("Listo. Si no ves la notificación, están bloqueadas en los ajustes del celu.");
+            } catch (e) {
+              toast.error(`No pude mostrar la notificación: ${(e as Error).message}`);
+            }
+          }}
+        >
+          Probar notificación del celu
+        </Button>
         <div className="flex gap-2">
           <Button
             variant="outline"
