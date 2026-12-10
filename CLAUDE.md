@@ -37,10 +37,10 @@ oscuro copiado de Gestión.
 
 ## Avisos (lo no obvio)
 
-- La base NO manda nada. El cron de Supabase (`pg_cron` + `pg_net`, job
-  `recordatorios-avisos`, cada minuto) llama a `POST /api/avisos` con
-  `Authorization: Bearer CRON_SECRET` (el secreto está en Vault como
-  `recordatorios_cron_secret` y en Vercel como `CRON_SECRET`).
+- La base NO manda nada. **Vercel Cron** (`vercel.json`, cada minuto; el
+  proyecto está en Vercel Pro) llama a `GET /api/avisos` y Vercel agrega solo
+  `Authorization: Bearer CRON_SECRET`. Decisión de Ruben: Vercel Cron, no
+  pg_cron de Supabase. Para apagar los avisos: sacar el cron de `vercel.json`.
 - `/api/avisos` llama a `tomar_resumenes()` y `tomar_avisos()` (solo
   service_role). Esas funciones marcan lo tomado en el mismo paso: dos
   corridas que se pisen no duplican avisos.
