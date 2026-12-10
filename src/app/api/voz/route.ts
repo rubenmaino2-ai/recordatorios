@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { interpretar } from "@/lib/ia";
+import { ErrorIA, interpretar } from "@/lib/ia";
 
 // Recibe el texto dictado (Chrome ya pasó la voz a texto) y devuelve lo que
 // entendió, SIN guardar nada: la persona confirma en pantalla y recién ahí
@@ -25,15 +25,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ transcripcion: texto, ...r });
   } catch (e) {
     console.error("[voz]", e);
-    const msg = (e as Error).message ?? "";
     return NextResponse.json(
-      {
-        error: msg.includes("GEMINI_API_KEY")
-          ? "Falta configurar la clave de Gemini."
-          : msg === "LIMITE"
-            ? "Llegaste al límite gratis por un rato. Probá en un minuto o usá Escribir."
-            : "No pude entenderlo. Probá de nuevo.",
-      },
+      { error: e instanceof ErrorIA ? e.message : "No pude entenderlo. Probá de nuevo." },
       { status: 500 }
     );
   }
