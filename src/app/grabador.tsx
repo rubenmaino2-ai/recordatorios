@@ -163,9 +163,14 @@ export function Grabador({ autoIniciar = false }: { autoIniciar?: boolean }) {
       setItems(lista);
       setEstado("confirmar");
     } catch (e) {
-      toast.error((e as Error).message);
-      setTexto(dicho);
-      setEstado("escribiendo");
+      // Si no se pudo interpretar (por ejemplo Gemini saturado), no se pierde
+      // lo dicho: queda para anotarlo a mano, con la hora para corregir.
+      toast.error((e as Error).message, { description: "Lo dejé para que pongas vos el día y la hora." });
+      const enUnaHora = new Date(Date.now() + 60 * 60_000);
+      enUnaHora.setMinutes(0, 0, 0);
+      setTranscripcion(dicho);
+      setItems([{ titulo: dicho, cuando: fechaHoraLocal(enUnaHora), hora_supuesta: false }]);
+      setEstado("confirmar");
     }
   }
 

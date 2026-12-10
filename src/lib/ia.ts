@@ -76,7 +76,7 @@ async function llamarGemini(apiKey: string, cuerpo: unknown): Promise<string> {
   }
   throw new ErrorIA(
     saturado
-      ? "Gemini está saturado en este momento. Probá en un minuto o anotalo con Escribir."
+      ? "Gemini está saturado en este momento y no pude leer la fecha."
       : `Ningún modelo de Gemini respondió (${ultimo.slice(0, 120)}).`
   );
 }
