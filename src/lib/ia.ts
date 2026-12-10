@@ -1,32 +1,12 @@
-import OpenAI, { toFile } from "openai";
 import { ahoraParaIA, diaLocal, instanteDesdeLocal } from "./fechas";
 
 /**
- * Voz -> texto -> recordatorios. Usa OpenAI para las dos cosas (una sola
- * API key: OPENAI_API_KEY). Los modelos se pueden cambiar por variable de
- * entorno sin tocar código.
+ * Texto dictado -> recordatorios. La voz la pasa a texto el propio Chrome del
+ * celular (gratis, en el navegador). Acá solo se interpreta qué y cuándo con
+ * Gemini, en su capa gratuita (GEMINI_API_KEY de Google AI Studio, sin
+ * tarjeta). El modelo se cambia con GEMINI_MODELO sin tocar código.
  */
-const MODELO_TRANSCRIPCION = process.env.OPENAI_MODELO_TRANSCRIPCION || "gpt-4o-mini-transcribe";
-const MODELO_INTERPRETACION = process.env.OPENAI_MODELO || "gpt-4.1-mini";
-
-function cliente() {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) throw new Error("Falta OPENAI_API_KEY en las variables de entorno.");
-  return new OpenAI({ apiKey });
-}
-
-export async function transcribir(audio: Blob): Promise<string> {
-  const tipo = audio.type || "audio/webm";
-  const ext = tipo.includes("mp4") || tipo.includes("m4a") ? "m4a" : tipo.includes("ogg") ? "ogg" : "webm";
-  const archivo = await toFile(audio, `audio.${ext}`, { type: tipo });
-  const r = await cliente().audio.transcriptions.create({
-    model: MODELO_TRANSCRIPCION,
-    file: archivo,
-    language: "es",
-    prompt: "Recordatorio dictado en español rioplatense: tarea, día y hora.",
-  });
-  return r.text.trim();
-}
+const MODELO = process.env.GEMINI_MODELO || "gemini-2.5-flash";
 
 export type RecordatorioInterpretado = {
   titulo: string;
@@ -43,30 +23,29 @@ export type Interpretacion = {
 };
 
 const ESQUEMA = {
-  type: "object",
-  additionalProperties: false,
-  required: ["recordatorios", "aclaracion"],
+  type: "OBJECT",
+  required: ["recordatorios"],
   properties: {
     recordatorios: {
-      type: "array",
+      type: "ARRAY",
       items: {
-        type: "object",
-        additionalProperties: false,
+        type: "OBJECT",
         required: ["titulo", "dia", "hora", "hora_supuesta"],
         properties: {
-          titulo: { type: "string", description: "La tarea, corta y en infinitivo. Ej: 'Llamar al proveedor de alambre'." },
-          dia: { type: "string", description: "Día del aviso, formato AAAA-MM-DD, hora de Argentina." },
-          hora: { type: "string", description: "Hora del aviso, formato HH:MM (24 h), hora de Argentina." },
-          hora_supuesta: { type: "boolean", description: "true si la persona no dijo ninguna hora." },
+          titulo: { type: "STRING", description: "La tarea, corta y en infinitivo. Ej: 'Llamar al proveedor de alambre'." },
+          dia: { type: "STRING", description: "Día del aviso, formato AAAA-MM-DD, hora de Argentina." },
+          hora: { type: "STRING", description: "Hora del aviso, formato HH:MM (24 h), hora de Argentina." },
+          hora_supuesta: { type: "BOOLEAN", description: "true si la persona no dijo ninguna hora." },
         },
       },
     },
     aclaracion: {
-      type: ["string", "null"],
-      description: "Solo si no hay ninguna tarea clara: qué faltó, en una frase corta en voseo. Si no, null.",
+      type: "STRING",
+      nullable: true,
+      description: "Solo si no hay ninguna tarea clara: qué faltó, en una frase corta en voseo.",
     },
   },
-} as const;
+};
 
 function instrucciones(horaPorDefecto: string) {
   return `Sos una secretaria personal, en Argentina. La persona te dicta por voz cosas para hacer y vos las anotás como recordatorios.
@@ -84,19 +63,25 @@ Reglas:
 }
 
 export async function interpretar(texto: string, horaPorDefecto = "09:00"): Promise<Interpretacion> {
-  const r = await cliente().chat.completions.create({
-    model: MODELO_INTERPRETACION,
-    messages: [
-      { role: "system", content: instrucciones(horaPorDefecto) },
-      { role: "user", content: texto },
-    ],
-    response_format: {
-      type: "json_schema",
-      json_schema: { name: "recordatorios", strict: true, schema: ESQUEMA as unknown as Record<string, unknown> },
-    },
-  });
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw new Error("Falta GEMINI_API_KEY en las variables de entorno.");
 
-  const crudo = r.choices[0]?.message?.content ?? "{}";
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODELO}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: instrucciones(horaPorDefecto) }] },
+      contents: [{ role: "user", parts: [{ text: texto }] }],
+      generationConfig: { responseMimeType: "application/json", responseSchema: ESQUEMA, temperature: 0.1 },
+    }),
+  });
+  if (!res.ok) {
+    const detalle = await res.text().catch(() => "");
+    console.error("[ia] Gemini", res.status, detalle.slice(0, 500));
+    throw new Error(res.status === 429 ? "LIMITE" : "Gemini respondió con error.");
+  }
+  const cuerpo = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+  const crudo = cuerpo.candidates?.[0]?.content?.parts?.map((x) => x.text ?? "").join("") || "{}";
   const datos = JSON.parse(crudo) as {
     recordatorios?: { titulo: string; dia: string; hora: string; hora_supuesta: boolean }[];
     aclaracion?: string | null;

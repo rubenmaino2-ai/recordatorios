@@ -25,10 +25,13 @@ oscuro copiado de Gestión.
   `authenticated` solo tiene SELECT: toda escritura es
   `supabase.schema("recordatorios").rpc(...)` (helper `rec()` de
   `src/lib/datos.ts`).
-- **Voz**: `/api/voz` recibe el audio, lo transcribe y lo interpreta con
-  OpenAI (`src/lib/ia.ts`, `OPENAI_API_KEY`; modelos cambiables por
-  `OPENAI_MODELO_TRANSCRIPCION` / `OPENAI_MODELO`). No guarda nada: la
-  persona confirma en pantalla y recién ahí `crear_tarea()`.
+- **Voz, sin costo**: la voz la pasa a texto el reconocimiento de voz de
+  Chrome (Web Speech API, `es-AR`) en `src/app/grabador.tsx`. `/api/voz`
+  recibe ese texto y lo interpreta con Gemini en su capa gratuita
+  (`src/lib/ia.ts`, `GEMINI_API_KEY` de Google AI Studio, sin tarjeta;
+  modelo cambiable con `GEMINI_MODELO`). Decisión de Ruben: nada pago
+  (no OpenAI). No guarda nada: la persona confirma en pantalla y recién ahí
+  `crear_tarea()`. Si el navegador no reconoce voz, queda "Escribir".
 - **Fechas**: todo en hora de Argentina (`src/lib/fechas.ts`). La IA devuelve
   día + hora local y el servidor arma el instante con `-03:00`.
 
@@ -55,7 +58,7 @@ oscuro copiado de Gestión.
 
 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
 `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_COOKIE_DOMAIN` (solo Production),
-`OPENAI_API_KEY`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`,
+`GEMINI_API_KEY`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`,
 `VAPID_SUBJECT`, `CRON_SECRET`.
 
 ## Convenciones

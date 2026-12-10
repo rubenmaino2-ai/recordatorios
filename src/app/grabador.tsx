@@ -15,111 +15,135 @@ type Estado = "listo" | "grabando" | "procesando" | "confirmar" | "escribiendo";
 
 const MAX_SEGUNDOS = 120;
 
+// Reconocimiento de voz del propio navegador (Chrome en Android): gratis y
+// sin mandar el audio a ningún servicio nuestro.
+type Reconocedor = {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+  onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
+  onend: (() => void) | null;
+};
+
+function crearReconocedor(): Reconocedor | null {
+  const w = window as unknown as { SpeechRecognition?: new () => Reconocedor; webkitSpeechRecognition?: new () => Reconocedor };
+  const C = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+  return C ? new C() : null;
+}
+
 export function Grabador({ autoIniciar = false }: { autoIniciar?: boolean }) {
   const [estado, setEstado] = useState<Estado>("listo");
   const [segundos, setSegundos] = useState(0);
-  const [nivel, setNivel] = useState(0);
+  const [enVivo, setEnVivo] = useState("");
   const [items, setItems] = useState<Item[]>([]);
   const [transcripcion, setTranscripcion] = useState<string | null>(null);
   const [texto, setTexto] = useState("");
   const [guardando, startGuardar] = useTransition();
 
-  const recorder = useRef<MediaRecorder | null>(null);
-  const trozos = useRef<Blob[]>([]);
-  const stream = useRef<MediaStream | null>(null);
+  const reconocedor = useRef<Reconocedor | null>(null);
+  const finales = useRef("");
+  const parcial = useRef("");
+  const cancelado = useRef(false);
   const reloj = useRef<ReturnType<typeof setInterval> | null>(null);
-  const animacion = useRef<number | null>(null);
 
   useEffect(() => {
-    if (autoIniciar) void empezar();
-    return () => limpiar();
+    if (autoIniciar) empezar();
+    return () => {
+      cancelado.current = true;
+      reconocedor.current?.abort();
+      if (reloj.current) clearInterval(reloj.current);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function limpiar() {
-    if (reloj.current) clearInterval(reloj.current);
-    if (animacion.current) cancelAnimationFrame(animacion.current);
-    stream.current?.getTracks().forEach((t) => t.stop());
-    stream.current = null;
-    setNivel(0);
-  }
-
-  async function empezar() {
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      toast.error("Este navegador no puede grabar audio. Usá Escribir.");
+  function empezar() {
+    const r = crearReconocedor();
+    if (!r) {
+      toast.error("Este navegador no reconoce voz. Abrí la app desde Chrome o usá Escribir.");
+      setEstado("escribiendo");
       return;
     }
+    r.lang = "es-AR";
+    r.continuous = true;
+    r.interimResults = true;
+    finales.current = "";
+    parcial.current = "";
+    cancelado.current = false;
+    setEnVivo("");
+
+    r.onresult = (e) => {
+      let interino = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const res = e.results[i];
+        if (res.isFinal) finales.current += res[0].transcript + " ";
+        else interino += res[0].transcript;
+      }
+      parcial.current = interino;
+      setEnVivo((finales.current + interino).trim());
+    };
+    r.onerror = (e) => {
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+        toast.error("No tengo permiso para usar el micrófono. Habilitalo en los permisos del navegador.");
+      } else if (e.error === "network") {
+        toast.error("Sin conexión para reconocer la voz. Usá Escribir.");
+      }
+    };
+    r.onend = () => {
+      if (reloj.current) clearInterval(reloj.current);
+      reconocedor.current = null;
+      const dicho = (finales.current + parcial.current).trim();
+      if (cancelado.current) return;
+      if (!dicho) {
+        toast.message("No escuché nada. Tocá el micrófono y hablá.");
+        setEstado("listo");
+        return;
+      }
+      void enviar(dicho);
+    };
+
     try {
-      const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-      stream.current = s;
-      const tipo = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported(t));
-      const r = new MediaRecorder(s, tipo ? { mimeType: tipo } : undefined);
-      trozos.current = [];
-      r.ondataavailable = (e) => e.data.size && trozos.current.push(e.data);
-      r.onstop = () => {
-        const blob = new Blob(trozos.current, { type: r.mimeType || "audio/webm" });
-        limpiar();
-        void enviar(blob);
-      };
-      r.start(250);
-      recorder.current = r;
-      setSegundos(0);
-      setEstado("grabando");
-      navigator.vibrate?.(40);
-
-      reloj.current = setInterval(() => {
-        setSegundos((x) => {
-          if (x + 1 >= MAX_SEGUNDOS) detener();
-          return x + 1;
-        });
-      }, 1000);
-
-      // Medidor de volumen, para ver que está escuchando.
-      const ctx = new AudioContext();
-      const analizador = ctx.createAnalyser();
-      analizador.fftSize = 256;
-      ctx.createMediaStreamSource(s).connect(analizador);
-      const datos = new Uint8Array(analizador.frequencyBinCount);
-      const medir = () => {
-        analizador.getByteTimeDomainData(datos);
-        let max = 0;
-        for (const v of datos) max = Math.max(max, Math.abs(v - 128));
-        setNivel(Math.min(1, max / 64));
-        animacion.current = requestAnimationFrame(medir);
-      };
-      medir();
+      r.start();
     } catch {
-      toast.error("No tengo permiso para usar el micrófono. Habilitalo en los permisos del navegador.");
-      limpiar();
-      setEstado("listo");
+      toast.error("No pude empezar a escuchar. Probá de nuevo.");
+      return;
     }
+    reconocedor.current = r;
+    setSegundos(0);
+    setEstado("grabando");
+    navigator.vibrate?.(40);
+    reloj.current = setInterval(() => {
+      setSegundos((x) => {
+        if (x + 1 >= MAX_SEGUNDOS) detener();
+        return x + 1;
+      });
+    }, 1000);
   }
 
   function detener() {
-    if (recorder.current && recorder.current.state !== "inactive") {
-      recorder.current.stop();
-      navigator.vibrate?.(40);
-    }
+    reconocedor.current?.stop();
+    navigator.vibrate?.(40);
   }
 
   function cancelarGrabacion() {
-    if (recorder.current) {
-      recorder.current.onstop = null;
-      if (recorder.current.state !== "inactive") recorder.current.stop();
-    }
-    limpiar();
+    cancelado.current = true;
+    reconocedor.current?.abort();
     setEstado("listo");
   }
 
-  async function enviar(audio: Blob | null, textoEscrito?: string) {
+  async function enviar(dicho: string) {
     setEstado("procesando");
     try {
-      const form = new FormData();
-      if (audio) form.append("audio", audio, "audio");
-      if (textoEscrito) form.append("texto", textoEscrito);
-      const res = await fetch("/api/voz", { method: "POST", body: form });
+      const res = await fetch("/api/voz", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ texto: dicho }),
+      });
       const datos = await res.json();
-      if (!res.ok) throw new Error(datos.error || "No pude procesar el audio.");
+      if (!res.ok) throw new Error(datos.error || "No pude entenderlo.");
 
       setTranscripcion(datos.transcripcion ?? null);
       const lista: Item[] = (datos.recordatorios ?? []).map(
@@ -140,7 +164,8 @@ export function Grabador({ autoIniciar = false }: { autoIniciar?: boolean }) {
       setEstado("confirmar");
     } catch (e) {
       toast.error((e as Error).message);
-      setEstado("listo");
+      setTexto(dicho);
+      setEstado("escribiendo");
     }
   }
 
@@ -208,7 +233,7 @@ export function Grabador({ autoIniciar = false }: { autoIniciar?: boolean }) {
           ))}
         </ul>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => void empezar()} disabled={guardando}>
+          <Button variant="outline" onClick={() => empezar()} disabled={guardando}>
             <RotateCcw className="size-4" /> Repetir
           </Button>
           <Button className="flex-1" onClick={guardar} disabled={guardando}>
@@ -233,7 +258,7 @@ export function Grabador({ autoIniciar = false }: { autoIniciar?: boolean }) {
           <Button variant="outline" onClick={() => setEstado("listo")}>
             Cancelar
           </Button>
-          <Button className="flex-1" disabled={!texto.trim()} onClick={() => void enviar(null, texto.trim())}>
+          <Button className="flex-1" disabled={!texto.trim()} onClick={() => void enviar(texto.trim())}>
             Listo
           </Button>
         </div>
@@ -248,17 +273,16 @@ export function Grabador({ autoIniciar = false }: { autoIniciar?: boolean }) {
     <section className="flex flex-col items-center gap-3 py-2">
       <button
         type="button"
-        onClick={() => (grabando ? detener() : void empezar())}
+        onClick={() => (grabando ? detener() : empezar())}
         disabled={procesando}
         aria-label={grabando ? "Terminar de grabar" : "Grabar recordatorio"}
         className={cn(
           "relative flex size-36 items-center justify-center rounded-full border-2 transition-all",
           grabando
-            ? "border-destructive bg-destructive/15 text-destructive"
+            ? "animate-pulse border-destructive bg-destructive/15 text-destructive shadow-[0_0_40px_rgb(255_77_109/45%)]"
             : "border-primary bg-primary/10 text-primary shadow-[0_0_40px_var(--hud-cyan-glow)] active:scale-95",
           procesando && "opacity-60"
         )}
-        style={grabando ? { boxShadow: `0 0 ${20 + nivel * 60}px rgb(255 77 109 / ${0.3 + nivel * 0.5})` } : undefined}
       >
         {procesando ? (
           <Loader2 className="size-14 animate-spin" />
@@ -268,6 +292,8 @@ export function Grabador({ autoIniciar = false }: { autoIniciar?: boolean }) {
           <Mic className="size-16" />
         )}
       </button>
+
+      {grabando && enVivo && <p className="max-w-full px-2 text-center text-sm italic">&ldquo;{enVivo}&rdquo;</p>}
 
       <p className="h-5 text-sm text-muted-foreground">
         {procesando
