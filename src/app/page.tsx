@@ -6,11 +6,12 @@ import { diaLocal, instanteDesdeLocal } from "@/lib/fechas";
 import { Grabador } from "./grabador";
 import { Agenda } from "./agenda";
 import { ActivarAvisos } from "./activar-avisos";
+import { Alarma } from "./alarma";
 
 export const dynamic = "force-dynamic";
 
-export default async function Inicio({ searchParams }: { searchParams: Promise<{ tarea?: string; grabar?: string }> }) {
-  const { tarea: tareaResaltada, grabar } = await searchParams;
+export default async function Inicio({ searchParams }: { searchParams: Promise<{ tarea?: string; grabar?: string; alarma?: string }> }) {
+  const { tarea: tareaResaltada, grabar, alarma } = await searchParams;
   const supabase = await createClient();
 
   const inicioHoy = instanteDesdeLocal(diaLocal(), "00:00").toISOString();
@@ -18,6 +19,11 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
     rec(supabase).from("tareas").select("*").eq("estado", "pendiente").order("avisar_at").limit(500),
     rec(supabase).from("tareas").select("*").eq("estado", "hecha").gte("hecha_at", inicioHoy).order("hecha_at", { ascending: false }),
   ]);
+
+  const tareaAlarma =
+    alarma === "1" && tareaResaltada
+      ? ((pendientes ?? []) as Tarea[]).find((t) => t.id === tareaResaltada) ?? null
+      : null;
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-10">
@@ -37,6 +43,8 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
           <Settings className="size-5" />
         </Link>
       </header>
+
+      <Alarma inicial={tareaAlarma ? { id: tareaAlarma.id, titulo: tareaAlarma.titulo } : null} />
 
       <ActivarAvisos />
 

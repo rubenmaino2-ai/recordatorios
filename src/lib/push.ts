@@ -25,6 +25,8 @@ export type MensajePush = {
   tag?: string;
   url?: string;
   idTarea?: string;
+  /** Texto de la tarea solo, para leerlo en voz alta. */
+  tituloTarea?: string;
   /** Botones "Ya lo hice" / "En 1 hora". */
   acciones?: boolean;
 };

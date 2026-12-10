@@ -91,6 +91,7 @@ async function despachar(request: Request) {
         tag: `tarea-${a.id}`,
         url: `/?tarea=${a.id}`,
         idTarea: a.id,
+        tituloTarea: a.titulo,
         acciones: true,
       })
     );

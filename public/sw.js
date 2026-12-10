@@ -19,8 +19,12 @@ self.addEventListener("push", (event) => {
     tag: datos.tag || undefined,
     renotify: !!datos.tag,
     requireInteraction: !!datos.acciones,
-    vibrate: [200, 100, 200, 100, 300],
-    data: { url: datos.url || "/", idTarea: datos.idTarea || null },
+    // Vibración larga tipo alarma (Android la respeta si el canal vibra).
+    vibrate: datos.acciones ? [600, 250, 600, 250, 600, 250, 1200] : [200, 100, 200],
+    data: {
+      url: datos.acciones && datos.idTarea ? `/?tarea=${datos.idTarea}&alarma=1` : datos.url || "/",
+      idTarea: datos.idTarea || null,
+    },
     actions: datos.acciones
       ? [
           { action: "hecha", title: "✅ Ya lo hice" },
@@ -29,7 +33,17 @@ self.addEventListener("push", (event) => {
       : [],
   };
 
-  event.waitUntil(self.registration.showNotification(datos.titulo || "Recordatorio", opciones));
+  event.waitUntil(
+    Promise.all([
+      self.registration.showNotification(datos.titulo || "Recordatorio", opciones),
+      // Si la app está abierta en pantalla, que suene la alarma y lea el aviso.
+      datos.acciones && datos.idTarea
+        ? self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((l) =>
+            l.forEach((c) => c.postMessage({ tipo: "alarma", idTarea: datos.idTarea, titulo: datos.tituloTarea || datos.titulo }))
+          )
+        : null,
+    ])
+  );
 });
 
 self.addEventListener("notificationclick", (event) => {
