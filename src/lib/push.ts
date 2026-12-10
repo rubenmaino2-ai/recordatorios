@@ -7,12 +7,17 @@ import webpush from "web-push";
  */
 let configurado = false;
 
+/** Último error de envío, para mostrarlo en "Probar aviso". */
+export let ultimoError = "";
+
 function configurar() {
   if (configurado) return;
-  const publica = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-  const privada = process.env.VAPID_PRIVATE_KEY;
+  // Limpia comillas, acentos graves o espacios que se cuelan al copiar y pegar.
+  const limpiar = (v?: string) => v?.trim().replace(/^[`'"]+|[`'"]+$/g, "").trim();
+  const publica = limpiar(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY);
+  const privada = limpiar(process.env.VAPID_PRIVATE_KEY);
   if (!publica || !privada) throw new Error("Faltan las claves VAPID en las variables de entorno.");
-  webpush.setVapidDetails(process.env.VAPID_SUBJECT || "mailto:avisos@resortesnv.com.ar", publica, privada);
+  webpush.setVapidDetails(limpiar(process.env.VAPID_SUBJECT) || "mailto:avisos@resortesnv.com.ar", publica, privada);
   configurado = true;
 }
 
@@ -33,8 +38,8 @@ export type MensajePush = {
 
 /** Devuelve "vencida" si el navegador dio de baja la suscripción (hay que borrarla). */
 export async function enviarPush(s: Suscripcion, m: MensajePush): Promise<"ok" | "vencida" | "error"> {
-  configurar();
   try {
+    configurar();
     await webpush.sendNotification(
       { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
       JSON.stringify(m),
@@ -43,6 +48,7 @@ export async function enviarPush(s: Suscripcion, m: MensajePush): Promise<"ok" |
     return "ok";
   } catch (e) {
     const status = (e as { statusCode?: number }).statusCode;
+    ultimoError = `${status ?? ""} ${(e as Error).message}`.trim();
     if (status === 404 || status === 410) return "vencida";
     console.error("[push]", status, (e as Error).message);
     return "error";

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { rec } from "@/lib/datos";
-import { enviarPush } from "@/lib/push";
+import * as push from "@/lib/push";
 
 type Resultado = { error?: string };
 
@@ -79,7 +79,7 @@ export async function probarAviso(): Promise<Resultado & { enviados?: number }> 
     let enviados = 0;
     const fallas: string[] = [];
     for (const s of data) {
-      const r = await enviarPush(s, {
+      const r = await push.enviarPush(s, {
         titulo: "🔔 Prueba de aviso",
         cuerpo: "Si ves esto, los recordatorios te van a llegar.",
         tag: `prueba-${Date.now()}`,
@@ -92,7 +92,7 @@ export async function probarAviso(): Promise<Resultado & { enviados?: number }> 
     return {
       error: fallas.includes("vencida")
         ? "El celular dio de baja los avisos. Tocá Activar de nuevo."
-        : "No se pudo mandar el aviso. Probá Activar de nuevo.",
+        : `No se pudo mandar el aviso (${push.ultimoError || "sin detalle"}).`,
     };
   } catch (e) {
     console.error("[probarAviso]", e);

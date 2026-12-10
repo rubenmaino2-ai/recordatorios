@@ -18,7 +18,7 @@ function claveVapid(base64: string) {
 type PromptInstalar = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 
 export async function suscribir(): Promise<boolean> {
-  const publica = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+  const publica = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim().replace(/^[`'"]+|[`'"]+$/g, "");
   if (!publica) {
     toast.error("Falta configurar las claves de avisos (VAPID).");
     return false;
