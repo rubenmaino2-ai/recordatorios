@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlarmClock, Check, Clock, Volume2, VolumeX } from "lucide-react";
+import { AlarmClock, Check, Clock, Trash2, Volume2, VolumeX } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { marcarHecha, posponer } from "./acciones";
+import { borrarRecordatorio, marcarHecha, posponer } from "./acciones";
 
 type Activa = { id: string; titulo: string };
 
@@ -167,6 +167,14 @@ export function Alarma({ inicial }: { inicial: Activa | null }) {
         </Button>
         <Button size="lg" variant="outline" className="h-12" disabled={pending} onClick={() => accion(() => posponer(activa.id, 60), "Te aviso en 1 hora")}>
           <Clock className="size-5" /> En 1 hora
+        </Button>
+        <Button
+          variant="outline"
+          className="h-12 text-destructive"
+          disabled={pending}
+          onClick={() => accion(() => borrarRecordatorio(activa.id), "Descartado")}
+        >
+          <Trash2 className="size-5" /> Descartar
         </Button>
         <Button variant="ghost" disabled={pending} onClick={cerrar}>
           <VolumeX className="size-4" /> Silenciar

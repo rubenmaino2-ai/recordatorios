@@ -74,7 +74,11 @@ export function FormAjustes({ prefs }: { prefs: Preferencias }) {
             variant="outline"
             className="flex-1"
             onClick={async () => {
-              if (await suscribir()) toast.success("Avisos activados en este celular.");
+              try {
+                if (await suscribir()) toast.success("Avisos activados en este celular.");
+              } catch (e) {
+                toast.error(`No pude activar los avisos: ${(e as Error).message}`);
+              }
             }}
           >
             Activar de nuevo
@@ -85,10 +89,15 @@ export function FormAjustes({ prefs }: { prefs: Preferencias }) {
             disabled={probando}
             onClick={async () => {
               setProbando(true);
-              const r = await probarAviso();
-              setProbando(false);
-              if (r.error) toast.error(r.error);
-              else toast.success("Mandé un aviso de prueba.");
+              try {
+                const r = await probarAviso();
+                if (r.error) toast.error(r.error);
+                else toast.success("Mandé un aviso de prueba. Fijate en la barra de notificaciones.");
+              } catch (e) {
+                toast.error(`No pude mandar la prueba: ${(e as Error).message}`);
+              } finally {
+                setProbando(false);
+              }
             }}
           >
             {probando ? "Mandando..." : "Probar aviso"}

@@ -38,7 +38,7 @@ export async function enviarPush(s: Suscripcion, m: MensajePush): Promise<"ok" |
     await webpush.sendNotification(
       { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
       JSON.stringify(m),
-      { TTL: 60 * 60 * 12, urgency: "high" }
+      { TTL: 60 * 60 * 12, urgency: "high", timeout: 10_000 }
     );
     return "ok";
   } catch (e) {

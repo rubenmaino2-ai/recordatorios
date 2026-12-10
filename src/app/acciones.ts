@@ -70,22 +70,34 @@ export async function borrarSuscripcion(endpoint: string) {
 
 /** Manda un aviso de prueba a todos los celulares suscriptos de quien mira. */
 export async function probarAviso(): Promise<Resultado & { enviados?: number }> {
-  const supabase = await createClient();
-  const { data, error } = await rec(supabase).from("suscripciones").select("endpoint, p256dh, auth");
-  if (error) return { error: error.message };
-  if (!data?.length) return { error: "Este celular todavía no tiene los avisos activados." };
+  try {
+    const supabase = await createClient();
+    const { data, error } = await rec(supabase).from("suscripciones").select("endpoint, p256dh, auth");
+    if (error) return { error: `No pude leer tus celulares: ${error.message}` };
+    if (!data?.length) return { error: "Este celular todavía no tiene los avisos activados. Tocá Activar de nuevo." };
 
-  let enviados = 0;
-  for (const s of data) {
-    const r = await enviarPush(s, {
-      titulo: "🔔 Prueba de aviso",
-      cuerpo: "Si ves esto, los recordatorios te van a llegar.",
-      tag: "prueba",
-    });
-    if (r === "ok") enviados++;
-    if (r === "vencida") await rec(supabase).rpc("borrar_suscripcion", { p_endpoint: s.endpoint });
+    let enviados = 0;
+    const fallas: string[] = [];
+    for (const s of data) {
+      const r = await enviarPush(s, {
+        titulo: "🔔 Prueba de aviso",
+        cuerpo: "Si ves esto, los recordatorios te van a llegar.",
+        tag: `prueba-${Date.now()}`,
+      });
+      if (r === "ok") enviados++;
+      else fallas.push(r);
+      if (r === "vencida") await rec(supabase).rpc("borrar_suscripcion", { p_endpoint: s.endpoint });
+    }
+    if (enviados) return { enviados };
+    return {
+      error: fallas.includes("vencida")
+        ? "El celular dio de baja los avisos. Tocá Activar de nuevo."
+        : "No se pudo mandar el aviso. Probá Activar de nuevo.",
+    };
+  } catch (e) {
+    console.error("[probarAviso]", e);
+    return { error: `Error al mandar la prueba: ${(e as Error).message}` };
   }
-  return enviados ? { enviados } : { error: "No se pudo mandar el aviso. Probá desactivar y activar de nuevo." };
 }
 
 export async function guardarPreferencias(_prev: unknown, formData: FormData): Promise<Resultado & { ok?: boolean }> {

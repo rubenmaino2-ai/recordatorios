@@ -27,8 +27,10 @@ self.addEventListener("push", (event) => {
     },
     actions: datos.acciones
       ? [
+          // Android muestra como mucho 2 botones. "En 1 hora" queda en la
+          // pantalla de alarma que se abre al tocar el aviso.
           { action: "hecha", title: "✅ Ya lo hice" },
-          { action: "posponer", title: "⏰ En 1 hora" },
+          { action: "descartar", title: "🗑 Descartar" },
         ]
       : [],
   };
@@ -51,7 +53,7 @@ self.addEventListener("notificationclick", (event) => {
   const { url, idTarea } = n.data || {};
   n.close();
 
-  if ((event.action === "hecha" || event.action === "posponer") && idTarea) {
+  if ((event.action === "hecha" || event.action === "posponer" || event.action === "descartar") && idTarea) {
     event.waitUntil(
       fetch("/api/accion", {
         method: "POST",
@@ -62,7 +64,11 @@ self.addEventListener("notificationclick", (event) => {
         if (r.ok) {
           // Aviso corto de confirmación (se borra solo).
           await self.registration.showNotification(
-            event.action === "hecha" ? "Listo, marcado como hecho" : "Te lo recuerdo en 1 hora",
+            event.action === "hecha"
+              ? "Listo, marcado como hecho"
+              : event.action === "descartar"
+                ? "Descartado"
+                : "Te lo recuerdo en 1 hora",
             { body: n.body, icon: "/icons/icon-192.png", badge: "/icons/badge-96.png", tag: "confirmacion", silent: true }
           );
           setTimeout(() => self.registration.getNotifications({ tag: "confirmacion" }).then((l) => l.forEach((x) => x.close())), 4000);
