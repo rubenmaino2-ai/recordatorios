@@ -6,44 +6,79 @@ import { ahoraParaIA, diaLocal, instanteDesdeLocal } from "./fechas";
  * Gemini, en su capa gratuita (GEMINI_API_KEY de Google AI Studio, sin
  * tarjeta). El modelo se cambia con GEMINI_MODELO sin tocar código.
  */
-// Se prueban en orden: si un modelo no existe más (Google los va retirando),
-// pasa al siguiente. "gemini-flash-latest" apunta siempre al Flash vigente.
-const MODELOS = [process.env.GEMINI_MODELO, "gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"].filter(
+// Se prueban en orden. Si un modelo está saturado (503), sin cupo gratis
+// (429) o retirado (404), pasa al siguiente: cada modelo tiene su propio cupo
+// gratis, y los "lite" casi nunca están saturados. Los "-latest" apuntan
+// siempre al vigente.
+const MODELOS = [
+  process.env.GEMINI_MODELO,
+  "gemini-flash-latest",
+  "gemini-flash-lite-latest",
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
+  "gemini-2.0-flash",
+].filter(
   (m, i, l): m is string => !!m && l.indexOf(m) === i
 );
 
 /** Error de Gemini con un texto pensado para mostrarle a la persona. */
 export class ErrorIA extends Error {}
 
+const PASAR_AL_SIGUIENTE = new Set([404, 408, 429, 500, 502, 503, 504]);
+
 async function llamarGemini(apiKey: string, cuerpo: unknown): Promise<string> {
+  const inicio = Date.now();
+  let saturado = false;
   let ultimo = "";
-  for (const modelo of MODELOS) {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-      body: JSON.stringify(cuerpo),
-    });
-    if (res.ok) {
-      const json = (await res.json()) as {
-        candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
-      };
-      return (json.candidates?.[0]?.content?.parts ?? [])
-        .filter((x) => !x.thought)
-        .map((x) => x.text ?? "")
-        .join("");
+
+  for (const [i, modelo] of MODELOS.entries()) {
+    // No pasarse del tiempo de la función (30 s en Vercel).
+    if (Date.now() - inicio > 22_000) break;
+    // Un reintento corto con el primer modelo, por si fue un pico de un segundo.
+    for (let intento = 0; intento < (i === 0 ? 2 : 1); intento++) {
+      if (intento > 0) await new Promise((r) => setTimeout(r, 700));
+      let res: Response;
+      try {
+        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+          body: JSON.stringify(cuerpo),
+          signal: AbortSignal.timeout(10_000),
+        });
+      } catch (e) {
+        ultimo = `${modelo} sin respuesta (${(e as Error).name})`;
+        console.error("[ia] Gemini", ultimo);
+        saturado = true;
+        continue;
+      }
+      if (res.ok) {
+        const json = (await res.json()) as {
+          candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
+        };
+        if (i > 0 || intento > 0) console.info("[ia] respondió", modelo, "intento", intento + 1);
+        return (json.candidates?.[0]?.content?.parts ?? [])
+          .filter((x) => !x.thought)
+          .map((x) => x.text ?? "")
+          .join("");
+      }
+      const detalle = await res.text().catch(() => "");
+      ultimo = `${modelo} ${res.status} ${detalle.slice(0, 300)}`;
+      console.error("[ia] Gemini", ultimo);
+      if (res.status === 400 && /API_KEY_INVALID|API key not valid/i.test(detalle))
+        throw new ErrorIA("La clave de Gemini (GEMINI_API_KEY) no es válida. Revisala en Vercel.");
+      if (res.status === 403)
+        throw new ErrorIA("La clave de Gemini no tiene permiso. Creala de nuevo en aistudio.google.com/apikey.");
+      if (!PASAR_AL_SIGUIENTE.has(res.status))
+        throw new ErrorIA(`Gemini respondió con error ${res.status}. Probá de nuevo.`);
+      if (res.status !== 404) saturado = true;
+      if (res.status === 404) break; // modelo retirado: no reintentar
     }
-    const detalle = await res.text().catch(() => "");
-    ultimo = `${modelo} ${res.status} ${detalle.slice(0, 300)}`;
-    console.error("[ia] Gemini", ultimo);
-    if (res.status === 404) continue; // modelo retirado: probar el siguiente
-    if (res.status === 429) throw new ErrorIA("Llegaste al límite gratis por un rato. Probá en un minuto o usá Escribir.");
-    if (res.status === 400 && /API_KEY_INVALID|API key not valid/i.test(detalle))
-      throw new ErrorIA("La clave de Gemini (GEMINI_API_KEY) no es válida. Revisala en Vercel.");
-    if (res.status === 403)
-      throw new ErrorIA("La clave de Gemini no tiene permiso. Creala de nuevo en aistudio.google.com/apikey.");
-    throw new ErrorIA(`Gemini respondió con error ${res.status}: ${detalle.slice(0, 160)}`);
   }
-  throw new ErrorIA(`Ningún modelo de Gemini respondió (${ultimo.slice(0, 120)}).`);
+  throw new ErrorIA(
+    saturado
+      ? "Gemini está saturado en este momento. Probá en un minuto o anotalo con Escribir."
+      : `Ningún modelo de Gemini respondió (${ultimo.slice(0, 120)}).`
+  );
 }
 
 function leerJson(crudo: string): unknown {
