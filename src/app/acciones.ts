@@ -1,0 +1,107 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { rec } from "@/lib/datos";
+import { enviarPush } from "@/lib/push";
+
+type Resultado = { error?: string };
+
+async function rpc(nombre: string, params: Record<string, unknown>): Promise<Resultado> {
+  const supabase = await createClient();
+  const { error } = await rec(supabase).rpc(nombre, params);
+  if (error) {
+    console.error(`[rpc] ${nombre}:`, error.message);
+    return { error: error.message };
+  }
+  revalidatePath("/");
+  return {};
+}
+
+export async function crearRecordatorios(
+  items: { titulo: string; avisar_at: string }[],
+  transcripcion: string | null
+): Promise<Resultado> {
+  for (const it of items) {
+    const r = await rpc("crear_tarea", {
+      p_titulo: it.titulo,
+      p_avisar_at: it.avisar_at,
+      p_transcripcion: transcripcion,
+    });
+    if (r.error) return r;
+  }
+  return {};
+}
+
+export async function editarRecordatorio(id: string, titulo: string, avisarAt: string) {
+  return rpc("editar_tarea", { p_id: id, p_titulo: titulo, p_avisar_at: avisarAt });
+}
+
+export async function marcarHecha(id: string, hecha: boolean) {
+  return rpc("marcar_hecha", { p_id: id, p_hecha: hecha });
+}
+
+export async function posponer(id: string, minutos: number) {
+  return rpc("posponer_tarea", { p_id: id, p_minutos: minutos });
+}
+
+export async function borrarRecordatorio(id: string) {
+  return rpc("borrar_tarea", { p_id: id });
+}
+
+export async function guardarSuscripcion(s: {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  dispositivo: string;
+}): Promise<Resultado> {
+  return rpc("guardar_suscripcion", {
+    p_endpoint: s.endpoint,
+    p_p256dh: s.p256dh,
+    p_auth: s.auth,
+    p_dispositivo: s.dispositivo,
+  });
+}
+
+export async function borrarSuscripcion(endpoint: string) {
+  return rpc("borrar_suscripcion", { p_endpoint: endpoint });
+}
+
+/** Manda un aviso de prueba a todos los celulares suscriptos de quien mira. */
+export async function probarAviso(): Promise<Resultado & { enviados?: number }> {
+  const supabase = await createClient();
+  const { data, error } = await rec(supabase).from("suscripciones").select("endpoint, p256dh, auth");
+  if (error) return { error: error.message };
+  if (!data?.length) return { error: "Este celular todavía no tiene los avisos activados." };
+
+  let enviados = 0;
+  for (const s of data) {
+    const r = await enviarPush(s, {
+      titulo: "🔔 Prueba de aviso",
+      cuerpo: "Si ves esto, los recordatorios te van a llegar.",
+      tag: "prueba",
+    });
+    if (r === "ok") enviados++;
+    if (r === "vencida") await rec(supabase).rpc("borrar_suscripcion", { p_endpoint: s.endpoint });
+  }
+  return enviados ? { enviados } : { error: "No se pudo mandar el aviso. Probá desactivar y activar de nuevo." };
+}
+
+export async function guardarPreferencias(_prev: unknown, formData: FormData): Promise<Resultado & { ok?: boolean }> {
+  const cada = Number(formData.get("insistir_cada_min"));
+  const r = await rpc("guardar_preferencias", {
+    p_insistir_cada_min: cada,
+    p_hora_inicio: String(formData.get("hora_inicio") || "08:00"),
+    p_hora_fin: String(formData.get("hora_fin") || "21:00"),
+    p_hora_resumen: String(formData.get("hora_resumen") || "08:00"),
+  });
+  revalidatePath("/ajustes");
+  return r.error ? r : { ok: true };
+}
+
+export async function cerrarSesion() {
+  const supabase = await createClient();
+  await supabase.auth.signOut();
+  redirect("/login");
+}
