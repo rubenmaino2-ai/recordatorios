@@ -26,7 +26,7 @@ export default function LoginPage() {
               {entrandoLibre ? "Entrando..." : "Empezar"}
             </Button>
             <p className="text-center text-xs text-muted-foreground">
-              Sin cuenta. Después, si querés, la guardás con tu mail desde Ajustes.
+              Sin cuenta. Tus tareas quedan guardadas en este celu.
             </p>
             {libre?.error && <p className="text-sm text-destructive">{libre.error}</p>}
           </form>

@@ -6,7 +6,6 @@ import { cerrarSesion } from "../acciones";
 import { Button } from "@/components/ui/button";
 import { FormAjustes } from "./form";
 import { VersionApp } from "./version-app";
-import { GuardarCuenta } from "./guardar-cuenta";
 
 export const dynamic = "force-dynamic";
 
@@ -26,12 +25,6 @@ export default async function Ajustes() {
         <h1 className="text-xl font-semibold tracking-tight">Ajustes</h1>
       </header>
 
-      <GuardarCuenta
-        anonimo={anonimo}
-        mailPendiente={u?.new_email ?? null}
-        faltaClave={u?.user_metadata?.falta_clave === true}
-      />
-
       <FormAjustes prefs={prefs} />
 
       <section className="space-y-2 rounded-xl border bg-card p-4">
@@ -50,7 +43,7 @@ export default async function Ajustes() {
       <form action={cerrarSesion} className="mt-auto space-y-2 text-center">
         <p className="text-xs text-muted-foreground">{anonimo ? "Sin cuenta (solo en este celu)" : u?.email}</p>
         {anonimo && (
-          <p className="text-xs text-destructive">Si cerrás sesión sin guardar la cuenta, perdés tus tareas.</p>
+          <p className="text-xs text-destructive">Si cerrás sesión, desinstalás la app o cambiás de celu, perdés tus tareas.</p>
         )}
         <Button variant="outline" type="submit" className="w-full">
           Cerrar sesión

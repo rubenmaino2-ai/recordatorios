@@ -23,7 +23,8 @@ oscuro copiado de Gestión.
 - **Entrada libre** (decisión de Ruben 2026-12-14, para pasársela a amigos):
   "Empezar" en `/login` = `signInAnonymously()` (tiene que estar prendido
   *Allow anonymous sign-ins* en Supabase). Lo del anónimo queda atado a ese
-  celu. En Ajustes, `GuardarCuenta`: paso 1 `updateUser({email})` manda el
+  celu y se pierde si cambia de celu (Ruben 2026-12-14: por ahora así).
+  `GuardarCuenta` (Ajustes) está hecho pero NO se muestra; si vuelve: paso 1 `updateUser({email})` manda el
   link (`/auth/confirmar`; si lo abre Chrome y no la app, cae en
   `/cuenta-confirmada`, pero el mail igual queda confirmado), paso 2 la
   contraseña (`user_metadata.falta_clave`). "Ya tengo cuenta" = mail y
