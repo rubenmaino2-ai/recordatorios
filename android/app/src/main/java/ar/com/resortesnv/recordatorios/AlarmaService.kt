@@ -198,10 +198,13 @@ class AlarmaService : Service() {
             despues()
             return
         }
-        val texto = buildString {
-            append(if (vuelta == 0 && !insistencia) "Recordatorio. " else "¿Ya lo hiciste? ")
-            append(titulos.joinToString(". "))
-            append(".")
+        // La pregunta va al FINAL: así la voz sube el tono y suena a pregunta,
+        // no a afirmación.
+        val tareas = titulos.joinToString(". ")
+        val texto = if (vuelta == 0 && !insistencia) {
+            "Recordatorio: $tareas."
+        } else {
+            "$tareas. ¿Ya lo hiciste?"
         }
         vuelta++
         val id = "r$vuelta"

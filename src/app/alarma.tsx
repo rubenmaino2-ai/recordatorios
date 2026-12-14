@@ -89,7 +89,7 @@ export function Alarma({ inicial }: { inicial: Activa | null }) {
           navigator.vibrate?.([600, 250, 600]);
           await pitidos();
           if (!sonando.current) return;
-          await hablar(vuelta === 0 ? `Recordatorio. ${a.titulo}.` : `¿Ya lo hiciste? ${a.titulo}.`);
+          await hablar(vuelta === 0 ? `Recordatorio: ${a.titulo}.` : `${a.titulo}. ¿Ya lo hiciste?`);
         } catch {
           // El navegador no dejó sonar sin un toque: se pide "Tocá para escuchar".
           sonando.current = false;
