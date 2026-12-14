@@ -183,6 +183,10 @@ export function Grabador({ autoIniciar = false }: { autoIniciar?: boolean }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ texto: dicho }),
+        // Nunca más de 25 s de "Entendiendo...": después queda para anotar a mano.
+        signal: AbortSignal.timeout(25_000),
+      }).catch((e: Error) => {
+        throw new Error(e.name === "TimeoutError" ? "Gemini tardó demasiado en responder." : "Sin conexión con el servidor.");
       });
       const datos = await res.json();
       if (!res.ok) throw new Error(datos.error || "No pude entenderlo.");

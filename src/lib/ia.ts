@@ -8,54 +8,70 @@ import { ahoraParaIA, diaLocal, instanteDesdeLocal } from "./fechas";
  */
 // Se prueban en orden. Si un modelo está saturado (503), sin cupo gratis
 // (429) o retirado (404), pasa al siguiente: cada modelo tiene su propio cupo
-// gratis, y los "lite" casi nunca están saturados. Los "-latest" apuntan
-// siempre al vigente.
+// gratis. Primero los "lite": para sacar una fecha de una frase alcanzan y
+// responden en 1 o 2 segundos. A todos se les apaga el "razonamiento"
+// (thinking): con él prendido, un flash tardaba 10 a 30 s en contestar, y con
+// los reintentos por saturación se llegaba a un minuto de "Entendiendo...".
 const MODELOS = [
   process.env.GEMINI_MODELO,
-  "gemini-flash-latest",
   "gemini-flash-lite-latest",
-  "gemini-2.5-flash",
   "gemini-2.5-flash-lite",
+  "gemini-flash-latest",
+  "gemini-2.5-flash",
   "gemini-2.0-flash",
 ].filter(
   (m, i, l): m is string => !!m && l.indexOf(m) === i
 );
+
+/** Cómo apagar el razonamiento según la familia del modelo. */
+function sinRazonar(modelo: string): Record<string, unknown> | null {
+  if (/^gemini-2\.0/.test(modelo)) return null; // no razona
+  if (/^gemini-2\.5/.test(modelo)) return { thinkingBudget: 0 };
+  return { thinkingLevel: "minimal" }; // Gemini 3 y los "-latest"
+}
 
 /** Error de Gemini con un texto pensado para mostrarle a la persona. */
 export class ErrorIA extends Error {}
 
 const PASAR_AL_SIGUIENTE = new Set([404, 408, 429, 500, 502, 503, 504]);
 
-async function llamarGemini(apiKey: string, cuerpo: unknown): Promise<string> {
+type Cuerpo = { generationConfig?: Record<string, unknown> } & Record<string, unknown>;
+
+async function llamarGemini(apiKey: string, cuerpo: Cuerpo): Promise<string> {
   const inicio = Date.now();
   let saturado = false;
   let ultimo = "";
 
-  for (const [i, modelo] of MODELOS.entries()) {
-    // No pasarse del tiempo de la función (30 s en Vercel).
-    if (Date.now() - inicio > 22_000) break;
-    // Un reintento corto con el primer modelo, por si fue un pico de un segundo.
-    for (let intento = 0; intento < (i === 0 ? 2 : 1); intento++) {
-      if (intento > 0) await new Promise((r) => setTimeout(r, 700));
+  for (const modelo of MODELOS) {
+    // No pasarse del tiempo de la función ni hacer esperar de más.
+    if (Date.now() - inicio > 18_000) break;
+    let pensar = sinRazonar(modelo);
+    // Dos vueltas como mucho: la segunda solo si el modelo no aceptó el
+    // ajuste de razonamiento (400), y entonces va sin él.
+    for (let vuelta = 0; vuelta < 2; vuelta++) {
+      const t0 = Date.now();
+      const conf = pensar
+        ? { ...cuerpo, generationConfig: { ...cuerpo.generationConfig, thinkingConfig: pensar } }
+        : cuerpo;
       let res: Response;
       try {
         res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-          body: JSON.stringify(cuerpo),
-          signal: AbortSignal.timeout(10_000),
+          body: JSON.stringify(conf),
+          signal: AbortSignal.timeout(8_000),
         });
       } catch (e) {
-        ultimo = `${modelo} sin respuesta (${(e as Error).name})`;
+        ultimo = `${modelo} sin respuesta en ${Date.now() - t0} ms (${(e as Error).name})`;
         console.error("[ia] Gemini", ultimo);
         saturado = true;
-        continue;
+        break;
       }
       if (res.ok) {
         const json = (await res.json()) as {
           candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
         };
-        if (i > 0 || intento > 0) console.info("[ia] respondió", modelo, "intento", intento + 1);
+        console.info("[ia] respondió", modelo, "en", Date.now() - t0, "ms; total", Date.now() - inicio, "ms");
         return (json.candidates?.[0]?.content?.parts ?? [])
           .filter((x) => !x.thought)
           .map((x) => x.text ?? "")
@@ -63,15 +79,19 @@ async function llamarGemini(apiKey: string, cuerpo: unknown): Promise<string> {
       }
       const detalle = await res.text().catch(() => "");
       ultimo = `${modelo} ${res.status} ${detalle.slice(0, 300)}`;
-      console.error("[ia] Gemini", ultimo);
+      console.error("[ia] Gemini", ultimo, `(${Date.now() - t0} ms)`);
       if (res.status === 400 && /API_KEY_INVALID|API key not valid/i.test(detalle))
         throw new ErrorIA("La clave de Gemini (GEMINI_API_KEY) no es válida. Revisala en Vercel.");
       if (res.status === 403)
         throw new ErrorIA("La clave de Gemini no tiene permiso. Creala de nuevo en aistudio.google.com/apikey.");
+      if (res.status === 400 && pensar) {
+        pensar = null; // este modelo no acepta ese ajuste: otra vez, sin él
+        continue;
+      }
       if (!PASAR_AL_SIGUIENTE.has(res.status))
         throw new ErrorIA(`Gemini respondió con error ${res.status}. Probá de nuevo.`);
       if (res.status !== 404) saturado = true;
-      if (res.status === 404) break; // modelo retirado: no reintentar
+      break;
     }
   }
   throw new ErrorIA(
