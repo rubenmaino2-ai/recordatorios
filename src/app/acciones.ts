@@ -1,5 +1,6 @@
 "use server";
 
+import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -116,4 +117,44 @@ export async function cerrarSesion() {
   const supabase = await createClient();
   await supabase.auth.signOut();
   redirect("/login");
+}
+
+// ---- Guardar la cuenta (para quien entró libre, sin cuenta) ----------------
+
+/** Paso 1: le pone un mail al usuario anónimo. Supabase manda el link. */
+export async function guardarConMail(_prev: unknown, formData: FormData): Promise<Resultado & { ok?: boolean }> {
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Revisá el mail." };
+  const h = await headers();
+  const origen = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
+  const supabase = await createClient();
+  const { error } = await supabase.auth.updateUser(
+    { email, data: { falta_clave: true } },
+    { emailRedirectTo: `${origen}/auth/confirmar` }
+  );
+  if (error) {
+    console.error("[cuenta] mail", error.message);
+    if (/already|registered|exists/i.test(error.message))
+      return { error: "Ese mail ya tiene cuenta. Si es tuya, cerrá sesión y entrá con \"Ya tengo cuenta\"." };
+    if (/rate limit/i.test(error.message)) return { error: "Se mandaron muchos mails seguidos. Probá en un rato." };
+    return { error: "No pude mandar el mail. Probá de nuevo." };
+  }
+  revalidatePath("/ajustes");
+  return { ok: true };
+}
+
+/** Paso 2: con el mail ya confirmado, la contraseña para entrar desde otro celu. */
+export async function ponerClave(_prev: unknown, formData: FormData): Promise<Resultado & { ok?: boolean }> {
+  const password = String(formData.get("password") ?? "");
+  if (password.length < 8) return { error: "La contraseña tiene que tener al menos 8 caracteres." };
+  if (password !== String(formData.get("repetir") ?? "")) return { error: "Las dos contraseñas no coinciden." };
+  const supabase = await createClient();
+  const { error } = await supabase.auth.updateUser({ password, data: { falta_clave: false } });
+  if (error) {
+    console.error("[cuenta] clave", error.message);
+    if (/weak|short|characters/i.test(error.message)) return { error: "Esa contraseña es muy débil. Probá con una más larga." };
+    return { error: "No pude guardar la contraseña. Probá de nuevo." };
+  }
+  revalidatePath("/ajustes");
+  return { ok: true };
 }

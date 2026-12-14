@@ -14,3 +14,17 @@ export async function login(_prev: unknown, formData: FormData) {
 
   redirect("/");
 }
+
+/** Entrar sin cuenta: usuario anónimo de Supabase. Lo suyo queda en este celu. */
+export async function empezarSinCuenta() {
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signInAnonymously();
+  if (error) {
+    console.error("[login] anónimo", error.message);
+    if (/disabled|not allowed/i.test(error.message))
+      return { error: "La entrada libre todavía no está habilitada." };
+    if (/rate limit/i.test(error.message)) return { error: "Hubo muchas entradas seguidas. Probá en un rato." };
+    return { error: "No pude entrar. Probá de nuevo." };
+  }
+  redirect("/");
+}

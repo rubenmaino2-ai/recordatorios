@@ -6,12 +6,16 @@ import { cerrarSesion } from "../acciones";
 import { Button } from "@/components/ui/button";
 import { FormAjustes } from "./form";
 import { VersionApp } from "./version-app";
+import { GuardarCuenta } from "./guardar-cuenta";
 
 export const dynamic = "force-dynamic";
 
 export default async function Ajustes() {
   const supabase = await createClient();
   const [prefs, { data: auth }] = await Promise.all([leerPreferencias(supabase), supabase.auth.getUser()]);
+
+  const u = auth.user;
+  const anonimo = !!u?.is_anonymous;
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-10">
@@ -21,6 +25,12 @@ export default async function Ajustes() {
         </Link>
         <h1 className="text-xl font-semibold tracking-tight">Ajustes</h1>
       </header>
+
+      <GuardarCuenta
+        anonimo={anonimo}
+        mailPendiente={u?.new_email ?? null}
+        faltaClave={u?.user_metadata?.falta_clave === true}
+      />
 
       <FormAjustes prefs={prefs} />
 
@@ -38,7 +48,10 @@ export default async function Ajustes() {
       </section>
 
       <form action={cerrarSesion} className="mt-auto space-y-2 text-center">
-        <p className="text-xs text-muted-foreground">{auth.user?.email}</p>
+        <p className="text-xs text-muted-foreground">{anonimo ? "Sin cuenta (solo en este celu)" : u?.email}</p>
+        {anonimo && (
+          <p className="text-xs text-destructive">Si cerrás sesión sin guardar la cuenta, perdés tus tareas.</p>
+        )}
         <Button variant="outline" type="submit" className="w-full">
           Cerrar sesión
         </Button>
