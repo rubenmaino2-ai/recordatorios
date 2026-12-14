@@ -46,3 +46,5 @@ android/build/
 android/app/build/
 android/local.properties
 *.jks
+# se genera al compilar (workflow android.yml)
+android/app/src/main/res/raw/pregunta.mp3

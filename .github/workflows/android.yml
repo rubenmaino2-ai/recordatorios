@@ -46,6 +46,22 @@ jobs:
             echo "::warning::Sin KEYSTORE_BASE64: se compila para probar, pero no se publica."
           fi
 
+      # La pregunta "¿Ya lo hiciste?" va como audio grabado, con entonación de
+      # pregunta (la voz del celu la dice como afirmación). Se genera gratis
+      # con una voz neuronal de Argentina; si ese servicio falla, con espeak.
+      - name: Audio de la pregunta
+        run: |
+          mkdir -p android/app/src/main/res/raw public/audio
+          pip install --quiet edge-tts || true
+          if ! edge-tts --voice "${VOZ_PREGUNTA:-es-AR-ElenaNeural}" --text "¿Ya lo hiciste?" --write-media android/app/src/main/res/raw/pregunta.mp3; then
+            echo "::warning::edge-tts falló, uso espeak-ng"
+            sudo apt-get install -y -qq espeak-ng ffmpeg >/dev/null
+            espeak-ng -v es-419 -w /tmp/pregunta.wav "¿Ya lo hiciste?"
+            ffmpeg -y -loglevel error -i /tmp/pregunta.wav android/app/src/main/res/raw/pregunta.mp3
+          fi
+          cp android/app/src/main/res/raw/pregunta.mp3 public/audio/pregunta.mp3
+          ls -la android/app/src/main/res/raw
+
       - name: Compilar APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -61,7 +77,7 @@ jobs:
           echo "${{ github.run_number }}" > public/descargas/version.txt
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/descargas
+          git add public/descargas public/audio
           git commit -m "App Android v1.${{ github.run_number }}" || exit 0
           git pull --rebase origin main
           git push origin HEAD:main

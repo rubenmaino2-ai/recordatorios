@@ -194,30 +194,44 @@ class AlarmaService : Service() {
 
     private fun hablar(despues: () -> Unit) {
         val t = tts
-        if (t == null || !ttsListo) {
-            despues()
-            return
-        }
-        val tareas = titulos.joinToString(". ")
         val primera = vuelta == 0 && !insistencia
         vuelta++
-        val idTarea = "t$vuelta"
-        val idPregunta = "p$vuelta"
-        val ultimo = if (primera) idTarea else idPregunta
+        val tareas = titulos.joinToString(". ")
+        // Después de leer la tarea, la pregunta suena desde un audio grabado
+        // con entonación de pregunta (res/raw/pregunta.mp3, se genera al
+        // compilar): la voz del celu no sube el tono al final con los "¿?".
+        val alTerminar = { if (primera) handler.post(despues) else handler.post { preguntar(despues) } }
+        if (t == null || !ttsListo) {
+            alTerminar()
+            return
+        }
+        val id = "t$vuelta"
         t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
-            override fun onDone(utteranceId: String?) { if (utteranceId == ultimo) handler.post(despues) }
+            override fun onDone(utteranceId: String?) { if (utteranceId == id) alTerminar() }
             @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) { if (utteranceId == ultimo) handler.post(despues) }
+            override fun onError(utteranceId: String?) { if (utteranceId == id) alTerminar() }
         })
         t.setPitch(1.0f)
         t.setSpeechRate(0.95f)
-        t.speak(if (primera) "Recordatorio: $tareas." else "$tareas.", TextToSpeech.QUEUE_FLUSH, Bundle(), idTarea)
-        if (!primera) {
-            // Voz normal y la palabra "Pregunta" adelante (pedido de Ruben: el
-            // cambio de tono sonaba feo y la voz no entona sola los "¿?").
-            t.playSilentUtterance(300, TextToSpeech.QUEUE_ADD, "s$vuelta")
-            t.speak("Pregunta: ¿ya lo hiciste?", TextToSpeech.QUEUE_ADD, Bundle(), idPregunta)
+        t.speak(if (primera) "Recordatorio: $tareas." else "$tareas.", TextToSpeech.QUEUE_FLUSH, Bundle(), id)
+    }
+
+    private fun preguntar(despues: () -> Unit) {
+        if (!activo) return
+        try {
+            val mp = MediaPlayer()
+            val afd = resources.openRawResourceFd(R.raw.pregunta)
+            mp.setAudioAttributes(atributos())
+            mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+            afd.close()
+            mp.setOnCompletionListener { it.release(); handler.post(despues) }
+            mp.setOnErrorListener { m, _, _ -> m.release(); handler.post(despues); true }
+            mp.prepare()
+            handler.postDelayed({ if (activo) mp.start() else { mp.release() } }, 250)
+        } catch (e: Exception) {
+            Log.w("Alarma", "pregunta", e)
+            despues()
         }
     }
 
