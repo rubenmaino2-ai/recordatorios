@@ -198,23 +198,32 @@ class AlarmaService : Service() {
             despues()
             return
         }
-        // La pregunta va al FINAL: así la voz sube el tono y suena a pregunta,
-        // no a afirmación.
         val tareas = titulos.joinToString(". ")
-        val texto = if (vuelta == 0 && !insistencia) {
-            "Recordatorio: $tareas."
-        } else {
-            "$tareas. ¿Ya lo hiciste?"
-        }
+        val primera = vuelta == 0 && !insistencia
         vuelta++
-        val id = "r$vuelta"
+        val idTarea = "t$vuelta"
+        val idPregunta = "p$vuelta"
+        val ultimo = if (primera) idTarea else idPregunta
         t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
-            override fun onDone(utteranceId: String?) { if (utteranceId == id) handler.post(despues) }
+            override fun onDone(utteranceId: String?) { if (utteranceId == ultimo) handler.post(despues) }
             @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) { if (utteranceId == id) handler.post(despues) }
+            override fun onError(utteranceId: String?) { if (utteranceId == ultimo) handler.post(despues) }
         })
-        t.speak(texto, TextToSpeech.QUEUE_FLUSH, Bundle(), id)
+        t.setPitch(1.0f)
+        t.setSpeechRate(0.95f)
+        t.speak(if (primera) "Recordatorio: $tareas." else "$tareas.", TextToSpeech.QUEUE_FLUSH, Bundle(), idTarea)
+        if (!primera) {
+            t.playSilentUtterance(350, TextToSpeech.QUEUE_ADD, "s$vuelta")
+            // La pregunta va aparte, más aguda y más lenta: así suena a pregunta y
+            // no a afirmación (muchas voces no suben el tono solas con el "¿?").
+            // El tono se toma al encolar, por eso se cambia y se vuelve a dejar.
+            t.setPitch(1.35f)
+            t.setSpeechRate(0.85f)
+            t.speak("¿Ya lo hiciste?", TextToSpeech.QUEUE_ADD, Bundle(), idPregunta)
+            t.setPitch(1.0f)
+            t.setSpeechRate(0.95f)
+        }
     }
 
     private fun vibrar() {

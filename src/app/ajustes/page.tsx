@@ -5,6 +5,7 @@ import { leerPreferencias } from "@/lib/datos";
 import { cerrarSesion } from "../acciones";
 import { Button } from "@/components/ui/button";
 import { FormAjustes } from "./form";
+import { VersionApp } from "./version-app";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +34,7 @@ export default async function Ajustes() {
             Descargar app Android
           </a>
         </Button>
+        <VersionApp />
       </section>
 
       <form action={cerrarSesion} className="mt-auto space-y-2 text-center">
