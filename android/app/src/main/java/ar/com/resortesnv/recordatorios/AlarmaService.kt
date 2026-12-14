@@ -214,15 +214,10 @@ class AlarmaService : Service() {
         t.setSpeechRate(0.95f)
         t.speak(if (primera) "Recordatorio: $tareas." else "$tareas.", TextToSpeech.QUEUE_FLUSH, Bundle(), idTarea)
         if (!primera) {
-            t.playSilentUtterance(350, TextToSpeech.QUEUE_ADD, "s$vuelta")
-            // La pregunta va aparte, más aguda y más lenta: así suena a pregunta y
-            // no a afirmación (muchas voces no suben el tono solas con el "¿?").
-            // El tono se toma al encolar, por eso se cambia y se vuelve a dejar.
-            t.setPitch(1.35f)
-            t.setSpeechRate(0.85f)
-            t.speak("¿Ya lo hiciste?", TextToSpeech.QUEUE_ADD, Bundle(), idPregunta)
-            t.setPitch(1.0f)
-            t.setSpeechRate(0.95f)
+            // Voz normal y la palabra "Pregunta" adelante (pedido de Ruben: el
+            // cambio de tono sonaba feo y la voz no entona sola los "¿?").
+            t.playSilentUtterance(300, TextToSpeech.QUEUE_ADD, "s$vuelta")
+            t.speak("Pregunta: ¿ya lo hiciste?", TextToSpeech.QUEUE_ADD, Bundle(), idPregunta)
         }
     }
 
