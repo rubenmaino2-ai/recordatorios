@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { cuandoAmigable, fechaHoraLocal, isoDesdeInputLocal } from "@/lib/fechas";
 import { crearRecordatorios } from "./acciones";
+import { puenteNativo } from "@/lib/nativo";
 
 type Item = { titulo: string; cuando: string /* datetime-local, hora AR */; hora_supuesta: boolean };
 type Estado = "listo" | "grabando" | "procesando" | "confirmar" | "escribiendo";
@@ -60,7 +61,45 @@ export function Grabador({ autoIniciar = false }: { autoIniciar?: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** En la app Android: reconocimiento de voz nativo (anda mejor que el del WebView). */
+  function empezarNativo(): boolean {
+    const puente = puenteNativo();
+    if (!puente) return false;
+    cancelado.current = false;
+    setEnVivo("");
+    window.__vozNativa = (e) => {
+      if (e.tipo === "parcial") {
+        setEnVivo(e.texto);
+        return;
+      }
+      if (reloj.current) clearInterval(reloj.current);
+      if (cancelado.current) return;
+      if (e.tipo === "error") {
+        toast.message(e.texto || "No escuché nada. Tocá el micrófono y hablá.");
+        setEstado("listo");
+        return;
+      }
+      if (!e.texto.trim()) {
+        toast.message("No escuché nada. Tocá el micrófono y hablá.");
+        setEstado("listo");
+        return;
+      }
+      void enviar(e.texto.trim());
+    };
+    puente.escuchar();
+    setSegundos(0);
+    setEstado("grabando");
+    reloj.current = setInterval(() => {
+      setSegundos((x) => {
+        if (x + 1 >= MAX_SEGUNDOS) detener();
+        return x + 1;
+      });
+    }, 1000);
+    return true;
+  }
+
   function empezar() {
+    if (empezarNativo()) return;
     const r = crearReconocedor();
     if (!r) {
       toast.error("Este navegador no reconoce voz. Abrí la app desde Chrome o usá Escribir.");
@@ -124,13 +163,16 @@ export function Grabador({ autoIniciar = false }: { autoIniciar?: boolean }) {
   }
 
   function detener() {
+    puenteNativo()?.detener();
     reconocedor.current?.stop();
     navigator.vibrate?.(40);
   }
 
   function cancelarGrabacion() {
     cancelado.current = true;
+    puenteNativo()?.detener();
     reconocedor.current?.abort();
+    if (reloj.current) clearInterval(reloj.current);
     setEstado("listo");
   }
 

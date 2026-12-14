@@ -7,6 +7,7 @@ import { Grabador } from "./grabador";
 import { Agenda } from "./agenda";
 import { ActivarAvisos } from "./activar-avisos";
 import { Alarma } from "./alarma";
+import { SincronizarNativo } from "./sincronizar-nativo";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +45,9 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
         </Link>
       </header>
 
+      <SincronizarNativo
+        firma={((pendientes ?? []) as Tarea[]).map((t) => `${t.id}:${t.proximo_aviso_at}:${t.titulo}`).join("|")}
+      />
       <Alarma inicial={tareaAlarma ? { id: tareaAlarma.id, titulo: tareaAlarma.titulo } : null} />
 
       <ActivarAvisos />

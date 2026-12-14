@@ -5,7 +5,7 @@ import { borrarCookiesViejas, opcionesCookie } from "@/lib/supabase/cookies";
 // Next.js 16: middleware.ts ahora es proxy.ts y la función se llama "proxy".
 
 // /api/avisos lo llama el cron de Supabase (sin cookie): valida su propio secreto.
-const PUBLICAS = ["/login", "/api/avisos", "/manifest.webmanifest", "/sw.js"];
+const PUBLICAS = ["/login", "/api/avisos", "/manifest.webmanifest", "/sw.js", "/descargas"];
 
 export async function proxy(request: NextRequest) {
   const respuesta = await puertas(request);

@@ -48,15 +48,19 @@ export async function suscribir(): Promise<boolean> {
 
 export function ActivarAvisos() {
   const [estado, setEstado] = useState<"cargando" | "activo" | "inactivo" | "no-soportado">(() =>
-    typeof window !== "undefined" &&
-    !("serviceWorker" in navigator && "PushManager" in window && "Notification" in window)
-      ? "no-soportado"
-      : "cargando"
+    typeof window !== "undefined" && window.NativoRecordatorios
+      ? "activo"
+      : typeof window !== "undefined" &&
+          !("serviceWorker" in navigator && "PushManager" in window && "Notification" in window)
+        ? "no-soportado"
+        : "cargando"
   );
   const [instalar, setInstalar] = useState<PromptInstalar | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
   useEffect(() => {
+    // En la app Android las alarmas son nativas: no hace falta Web Push.
+    if (window.NativoRecordatorios) return;
     if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return;
     navigator.serviceWorker
       .register("/sw.js", { scope: "/", updateViaCache: "none" })

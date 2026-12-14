@@ -23,6 +23,18 @@ export default async function Ajustes() {
 
       <FormAjustes prefs={prefs} />
 
+      <section className="space-y-2 rounded-xl border bg-card p-4">
+        <h2 className="font-medium">App para Android</h2>
+        <p className="text-sm text-muted-foreground">
+          Con la app instalada, el aviso suena como alarma y te lee la tarea aunque el celu esté bloqueado.
+        </p>
+        <Button asChild variant="outline" className="w-full">
+          <a href="/descargas/recordatorios.apk" download>
+            Descargar app Android
+          </a>
+        </Button>
+      </section>
+
       <form action={cerrarSesion} className="mt-auto space-y-2 text-center">
         <p className="text-xs text-muted-foreground">{auth.user?.email}</p>
         <Button variant="outline" type="submit" className="w-full">
