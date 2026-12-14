@@ -1,0 +1,35 @@
+name: Muestra de voz
+
+# Genera una muestra de "¿Ya lo hiciste?" con otra voz para escucharla en
+# https://recordatorios.resortesnv.com.ar/audio/<archivo>.mp3 sin tocar la app.
+on:
+  workflow_dispatch:
+    inputs:
+      voz:
+        description: "Voz de edge-tts (ej. es-AR-TomasNeural)"
+        required: true
+        default: es-AR-TomasNeural
+      archivo:
+        description: "Nombre del archivo (sin .mp3)"
+        required: true
+        default: pregunta-hombre
+
+permissions:
+  contents: write
+
+jobs:
+  muestra:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generar
+        run: |
+          pip install --quiet edge-tts
+          mkdir -p public/audio
+          edge-tts --voice "${{ inputs.voz }}" --text "¿Ya lo hiciste?" --write-media "public/audio/${{ inputs.archivo }}.mp3"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/audio
+          git commit -m "Muestra de voz ${{ inputs.voz }}" || exit 0
+          git pull --rebase origin main
+          git push origin HEAD:main
